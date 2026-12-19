@@ -78,7 +78,7 @@ Not covered in the browser: Firefox and Safari, a phone, loading over a real net
 
 ## Run It
 
-Needs Docker and Node 22.12 or later. The backends listen on `127.0.0.1` only.
+Needs Docker and Node 22.23.5+ (22.x) or 24.22.3+ (24.x). The backends listen on `127.0.0.1` only.
 
 ```bash
 npm install --ignore-scripts

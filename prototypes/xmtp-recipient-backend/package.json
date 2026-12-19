@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.23.5 || ^24.22.3"
   },
   "scripts": {
     "up": "docker compose up -d --wait",
@@ -14,7 +14,7 @@
     "browser:preview": "vite preview browser"
   },
   "dependencies": {
-    "@pkcprotocol/pkc-js": "0.0.163",
+    "@pkcprotocol/pkc-js": "0.0.194",
     "@xmtp/browser-sdk": "8.0.0-rc4",
     "@xmtp/node-sdk": "8.0.0-rc4",
     "ethers": "5.8.0"
