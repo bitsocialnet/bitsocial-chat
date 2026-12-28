@@ -1,82 +1,38 @@
-# Open Questions
+# Open questions for native DMs
 
-Decisions not yet made, grouped by the stages in [how-it-could-work.md](how-it-could-work.md).
+The [decision](decisions/2026-12-28-native-dms.md) settles the direction, first client and staffing. The questions below are ordered by the [milestone](PLAN.md) that needs an answer. Record the evidence and resolution alongside that milestone. Put interoperable rules in a BSIP once they are ready for review.
 
-## Scope
+## M0 · Identity and encryption
 
-### Build It or Reuse It
+- **Discovery.** Where can the owner publish an independently verifiable mailbox record under a delegated profile? What proves freshness to a returning client and to one with no previous state? Can an author without a profile opt in? Test a malicious delegate, conflicting records, a repointed name and an offline host.
+- **Messaging keys.** Which established library can handle an offline first message, persistent sessions and later device membership across web and React Native? Test OpenMLS first. Check audit coverage, packaging, restart behavior and how it handles two devices sending at once. Measure browser cost and test a mobile build before choosing.
+- **Account authority.** What can a new app do with the author key alone? How can the owner authorize or refuse a new installation? Define what happens when the author key itself is compromised. Test existing, imported, wallet-less and legacy accounts. A wallet change must leave chat identity intact.
+- **Compatibility.** Which records and operations need a BSIP? What can two independently written clients verify from fixtures? Identify any actual pkc-js blocker before proposing new APIs.
 
-Should private messages be new code on Bitsocial nodes, or an existing project such as XMTP? The arguments are in [research/existing-networks.md](research/existing-networks.md). Possible outcomes:
+## M1 · Delivery and abuse
 
-- A native mailbox and a chosen encryption library, built in stages.
-- An existing stack run beside each Bitsocial node, with Bitsocial identities on top.
-- An existing project as an interim client integration, with a defined way out, while the native layer is built.
-- No private messages. An `author.dmServices` field lists a user's accounts on other messengers and clients link out.
+- **Submission.** Can a sender write directly to an unfamiliar mailbox safely from a browser? Compare direct submission with a relay for address exposure, endpoint safety, availability and cost. Neither design should require foreign inbox registration.
+- **Requests.** How does the mailbox enforce one pending request and require consent for follow-ups without publishing the contact graph? Compare challenges, recipient-issued permissions and limits per mailbox. Test fresh identities, simultaneous requests in both directions, ignore, block and explicit unblock.
+- **Retention.** Set and publish limits for request size, ciphertext per user, unread lifetime, retry deadlines and discarded items. Who can delete which copies? What remains after expiry or a block? Test multiple devices with one offline past the limit.
+- **Retries.** How are duplicates recognized after a restart or host change? What happens if an acknowledgement is lost, a session update arrives out of order or the local outbox fills? Test each failure before calling a message sent.
 
-### Can XMTP Be the Mailbox Without Federation
+## M2 · Seedit
 
-Since October 2026 each XMTP backend is its own network, and backends do not exchange messages (see [research/existing-networks.md](research/existing-networks.md#no-federation)). The code is MIT-licensed. So users on different Bitsocial hosts could not message each other through it as it stands. Three ways around that are listed in the research note: one shared backend, a client that connects to each recipient's backend, or reusing only the encryption library. The second one works in a [prototype](prototypes/xmtp-recipient-backend/), at a cost: conversations live on the recipient's host, hosts must accept registrations from strangers, and a user who changes host leaves their conversations behind. Which of the three is acceptable? Identity is not the obstacle: an account's key bytes already yield the Ethereum identity XMTP accepts.
+- **Safety controls.** Should blocking an author in Seedit also block DMs? Should a DM block hide public posts? Define the scope in the interface and test it across account switches and clients.
+- **Browser storage.** What protection is available on shared devices? What gets erased on logout, cleared site data or account deletion? Test private browsing and disabled storage. Keep drafts, keys and plaintext out of diagnostics.
+- **Demand.** Can testers make contact without publishing a handle? Do they receive replies and return to the inbox? Is the request flow usable during spam? Collect evidence without tracking who talks to whom.
 
-### Is the Work Worth It
+## M3 · Recovery and portability
 
-One view is that users move private conversations to a dedicated messenger anyway, so the effort is better spent elsewhere. The other is that a baseline inbox is expected of any social app, and that modmail and reports depend on it. Neither has been tested against real users.
+- **Linking.** How does a newly authorized app obtain past messages and current conversation membership? What is recoverable from a paired device, from a backup, or from the account key alone?
+- **Revocation.** When does removal take effect on an offline sender? How do we prevent a stale device or restored backup from reinstating revoked access or undoing a block?
+- **Moving hosts.** What is portable if the old host cooperates, refuses access or disappears? How do clients handle messages in flight, reject stale routing and verify the replacement? Require both a readable history and a successful new exchange in the planned migration test.
+- **Backup delivery.** Could a recipient authorize a second mailbox for accepted contacts without giving it the contact list? How long could a stale permission outlive a block? Compare the [proposed outage test](how-it-could-work.md#optional-backup-delivery) with simply waiting for the primary.
 
-### Who Builds It
+## M4 and later · Operating the service
 
-The team is small and pkc-js has little spare capacity. A design that needs changes to pkc-js competes with everything else on its roadmap. A design that lives in a separate library does not, and is easier for new contributors to pick up, but it can only use what pkc-js already exposes.
-
-## Stage 1: Public Live Chat
-
-### Spam Control Without a Host
-
-A community's challenges run on its host. A pubsub chat message never reaches one. Options to compare:
-
-- The host signs a short-lived pass after a challenge, and clients drop messages without a valid pass.
-- Peers enforce a rule every one of them can check, such as a list of allowed keys published by the community.
-- Rate limits per key, enforced by each client.
-
-### Moderation
-
-How does a moderator remove a message or mute an author so that every client honours it? Does the community's existing roles map decide who may do so?
-
-### Clients Without the libp2p Client
-
-Browsers in gateway mode and clients that reach a node only over RPC cannot use pubsub directly. Do they get no chat, a relay, or a new RPC method?
-
-### History
-
-Does a room keep any history? If so, who serves it and for how long?
-
-### Library or Instant Replies
-
-Should live chat be a separate library, or wait for instant replies in pkc-js ([pkc-js#24](https://github.com/pkcprotocol/pkc-js/issues/24)) and be built on those?
-
-## Stage 2: Private Messages
-
-### Where the Mailbox Lives
-
-Beside the node as a separate service, or inside pkc-js as a new kind of private storage on a profile node? The first needs no pkc-js change. The second lets any node operator host mailboxes with no extra software.
-
-### Which Encryption
-
-A double ratchet, MLS, or something else? It has to be audited, work in browsers, and not block groups later. Not chosen.
-
-### Several Devices
-
-How does a second device get the conversation keys and past messages? Bitsocial accounts are a single key that the user exports and imports today.
-
-### Finding a User's Mailbox
-
-A sender needs the recipient's encryption keys and the address of their mailbox. A profile lives at the author's identity key, so the profile record could carry both. What happens when the recipient has no profile node?
-
-### Retention
-
-How long does a mailbox keep an unread message, and a read one? What are the quotas?
-
-### Abuse and Liability
-
-A host stores ciphertext it cannot read. What can it do about a reported message, and what does it owe to whom? This needs legal review before any company hosts mailboxes.
-
-### Deleting
-
-Can a sender delete a message they sent? Can a recipient delete a conversation from the host?
+- What can a push provider learn? Can a user suppress previews and disable push while retaining reliable catch-up?
+- What evidence can a recipient choose to report? Who receives it, how long is it kept and what must a hosting provider review before launch?
+- What does an idle mailbox cost compared with an active one or one under attack? What limits keep self-hosting practical?
+- What findings would delay public use, require independent expertise or justify narrowing scope? Revisit after the first six weeks and before expanding access.
+- If communities need shared modmail, who can read old reports after a moderator joins or leaves? Evaluate public rooms and groups separately from this roadmap.

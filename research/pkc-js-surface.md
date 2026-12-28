@@ -1,50 +1,46 @@
-# What pkc-js Exposes Today
+# What Bitsocial already provides
 
-Can a separate chat library be built on pkc-js without changing it? Checked by reading the source of pkc-js `master` at commit `6b4e0f549` (2026-11-18). Nothing was run.
+**Source review · 28 December 2026.** The original 18 November survey used pkc-js `6b4e0f549`. The December review checked [pkc-js 0.0.198](https://github.com/pkcprotocol/pkc-js/tree/49a96e5451b3724440177305a37ae8067a26d1f9), the Seedit integration and shared account code. These are source findings. No native DM delivery has been tested.
 
-**Short answer.** Public live chat: yes, for clients that run the built-in libp2p client. Private messages: the encryption and the keys work, but there is nowhere on a node to store them.
+**Start with a separate library and mailbox.** Bitsocial has an identity to address and a place to look up public information. We found no private inbox API in pkc-js. The open integration question is how to publish and refresh an owner-authorized mailbox record safely. [Proposed design](../how-it-could-work.md) · [M0 checks](../PLAN.md#m0-encrypted-exchange)
 
-## Findings
+## Start in Seedit
 
-| Need | Status | Where |
+| Integration point | Existing behavior | Work for the alpha |
 |---|---|---|
-| Pubsub for a separate library | Available | `pkc.clients.libp2pJsClients[key].heliaNode`, in [`src/helia/libp2pjsClient.ts`](https://github.com/pkcprotocol/pkc-js/blob/master/src/helia/libp2pjsClient.ts) |
-| The same in browsers | Available by default | Seedit and 5chan enable the libp2p client by default, in [`src/lib/p2p-browser-config.ts`](https://github.com/bitsocialnet/seedit/blob/master/src/lib/p2p-browser-config.ts) |
-| Pubsub through a Kubo node | Not public | `PubsubClient._client` is marked private, in [`src/types.ts`](https://github.com/pkcprotocol/pkc-js/blob/master/src/types.ts) |
-| Pubsub through `pkc.pubsubSubscribe` | Not usable | It subscribes with an empty handler, to warm up publishing. Messages are discarded. [`src/pkc/pkc.ts`](https://github.com/pkcprotocol/pkc-js/blob/master/src/pkc/pkc.ts) |
-| Pubsub or custom methods over PKC RPC | Not available | The RPC server registers a fixed list of methods, in [`src/rpc/src/index.ts`](https://github.com/pkcprotocol/pkc-js/blob/master/src/rpc/src/index.ts) |
-| Private storage on a profile node | Not available | A profile is an ordinary community. See [`docs/protocol/author-communities.md`](https://github.com/pkcprotocol/pkc-js/blob/master/docs/protocol/author-communities.md) |
-| Encryption helpers | Not exported, not suitable | `ed25519-aes-gcm`, in [`docs/encryption.md`](https://github.com/pkcprotocol/pkc-js/blob/master/docs/encryption.md) |
-| Signing key stays with the user | Yes | The RPC server accepts a `signature` and no `signer`. See "How the owner publishes" in `author-communities.md` |
+| [Profile lookup](https://github.com/bitsocialnet/seedit/blob/e564985ce65d623f677d8ecb8a8c19c235d1f9ae/src/hooks/use-author-profile.ts#L36-L48) | Distinguishes loading, found, missing and unavailable profiles. | Resolve the intended author's key and independently verify their current mailbox authorization. A profile alone does not mean DMs are enabled. |
+| [Profile attribution](https://github.com/bitsocialnet/seedit/blob/e564985ce65d623f677d8ecb8a8c19c235d1f9ae/src/lib/utils/author-profile-utils.ts#L4-L18) | Uses the published record and compares the embedded signer's address with the profile. | Bind first contact to the verified signer. Exclude pseudonymous posts and distinguish an author's original post from someone else's repost. |
+| [Modern inbox](https://github.com/bitsocialnet/seedit/blob/e564985ce65d623f677d8ecb8a8c19c235d1f9ae/src/app.tsx#L285-L288) and [classic inbox](https://github.com/bitsocialnet/seedit/blob/e564985ce65d623f677d8ecb8a8c19c235d1f9ae/src/app.tsx#L426-L429) | Both have routes for all, unread, comment replies and post replies. | Add separate private messages and requests. Preserve existing links, public reply state and counts. Use one account-scoped store across the two interfaces. |
+| [Account and profile integration](https://github.com/bitsocialnet/seedit/pull/933) | The client has sign-in and profile hosting flows. | Reuse the active Bitsocial identity. Explicitly enable chat and authorize each installation. Support a local identity without a Forge login. |
 
-## Notes
+Switching between modern and classic Seedit tests two views of the same stored state. Proving **cross-app** continuity requires independent storage, separate device authorization and a second client.
 
-### The Shared Node
+## Profiles are public
 
-`heliaNode` returns the running Helia node. The accessor's own documentation guarantees `libp2p.services.pubsub` (gossipsub), `libp2p.services.fetch`, the `blockstore` and `libp2p.contentRouting`, and states that changing what it returns is a breaking release. It was added for libraries that share the node ([pkc-js#221](https://github.com/pkcprotocol/pkc-js/issues/221)).
+An [author community](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/docs/protocol/author-communities.md) can restrict who posts. Accepted comments are still public records. A profile may help locate a mailbox, but ordinary profile replies cannot provide private storage.
 
-[pubsub-voting](https://github.com/bitsocialnet/pubsub-voting) is a separate library built this way, with an integration test that runs it on real pkc-js instances. A chat library can follow the same pattern.
+A [delegated profile](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-14.md#security-considerations) uses a separate publishing key held by the host. A valid profile can still contain material chosen by the delegate. Verify the owner's own signature on the messaging authorization. The [existing publish path](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/docs/protocol/author-communities.md#L418-L427) lets the owner sign on the client. Never hand a mailbox operator an author's signing key.
 
-### Who Is Left Out
+## Account access and history
 
-A client has the shared node only if it was created with `libp2pJsClientsOptions`. These clients have no usable pubsub for a chat library:
+- Draft [BSIP-23](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-23.md) describes the ability to keep one's keys and choose endpoints across apps. Carry that principle into inbox discovery and host migration.
+- Draft [BSIP-26](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-26.md#what-an-account-is) restores the author key through a compatible account service. That does not restore encrypted chat history or prove an installation should receive it.
+- The [experimental encrypted sync in the hooks](https://github.com/bitsocialnet/bitsocial-react-hooks/blob/64c2cae5c2352de6cb5c5a59d4bb6a1fd2cf7983/docs/reference.md#encrypted-account-sync) uses an opt-in store and covers public activity history, subscriptions and blocks. It has signer eligibility restrictions. Review its account isolation and retry behavior. It supplies neither live message delivery nor device membership.
+- [Wallet proofs](https://github.com/bitsocialnet/BSIPs/blob/master/BSIPS/bsip-22.md) are optional and can refer to an external wallet. The [XMTP identity check](../prototypes/xmtp-recipient-backend/#december-identity-check) illustrates why a wallet is unsuitable as the permanent inbox identifier.
 
-- A browser in gateway mode, which uses public pubsub providers through a private client.
-- A node that uses Kubo for pubsub.
-- Any client that reaches its node only over PKC RPC.
+## Encryption and abuse controls
 
-### Profiles Are Public
+The [pkc-js challenge exchange](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/docs/encryption.md) derives a shared secret from the parties' keys. It does not provide a messaging session with forward secrecy, changing devices or history recovery. Evaluate a maintained messaging implementation separately.
 
-An author's profile is a community addressed by the author's identity key, configured so only the owner can post. A reply-able variant lets strangers reply behind a challenge. In both, every accepted record is public and published to IPFS. There is no hook for data that only the owner can fetch, so a mailbox cannot be built from a profile as it stands.
+A community's posting challenges run in its publishing path. Direct mailbox requests bypass that path. An operator could apply its own checks to unsolicited requests, but reuse of the Node challenge package for this purpose has not been demonstrated. See [Freenet and River](existing-networks.md#freenet-and-river) for the tradeoff between private checks and availability.
 
-### Encryption
+## Public chat research retained for later
 
-`ed25519-aes-gcm` encrypts the challenge exchange between a publisher and a community. It derives one shared key from the two parties' long-term keys. That is fine for a short exchange, but for messaging it means no forward secrecy: one leaked key exposes every past message between the pair. The functions are also not exported from the package. Private messages should use a separate audited library.
+| Access path | Finding |
+|---|---|
+| Built-in libp2p | [heliaNode](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/src/helia/libp2pjsClient.ts#L32-L47) exposes pubsub to consumers such as [pubsub-voting](https://github.com/bitsocialnet/pubsub-voting). [Seedit's default browser configuration](https://github.com/bitsocialnet/seedit/blob/e564985ce65d623f677d8ecb8a8c19c235d1f9ae/src/lib/p2p-browser-config.ts#L4-L21) enables this path. Gateway mode does not. |
+| Kubo | The underlying [pubsub client](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/src/types.ts#L152-L160) is marked private. |
+| Public method | [pubsubSubscribe](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/src/pkc/pkc.ts#L1386-L1392) registers an empty handler. |
+| PKC RPC | The [registered methods](https://github.com/pkcprotocol/pkc-js/blob/49a96e5451b3724440177305a37ae8067a26d1f9/src/rpc/src/index.ts#L412-L434) cover specific publications and subscriptions. They do not expose a general room transport. |
 
-### Keys
-
-A publication is signed on the client and sent to the node already signed. The RPC schema requires the signature and has no field for a private key, so the node cannot re-sign or impersonate the author. A profile is published through a second key held by the node, while the author's own key stays with the author ([`docs/protocol/delegated-ipns.md`](https://github.com/pkcprotocol/pkc-js/blob/master/docs/protocol/delegated-ipns.md)). A host that runs a user's profile node therefore holds no key that could decrypt that user's messages.
-
-### Challenges
-
-The built-in challenges are exported at `@pkcprotocol/pkc-js/challenges` for Node only. Whether they can be reused to gate chat messages has not been checked.
+This could support a separate public-room experiment for some clients. Private messages must keep working without a shared pubsub topic.

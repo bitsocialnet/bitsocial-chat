@@ -1,58 +1,72 @@
-# How It Could Work
+# How native DMs could work
 
-A sketch, not a specification. Each stage lists what is known and what is assumed. Undecided points are in [open-questions.md](open-questions.md).
+The [decision](decisions/2026-12-28-native-dms.md) fixes the product goal and the [plan](PLAN.md) defines how to test it. This is a proposed design. No wire format, encryption library or storage policy has been adopted.
 
-## Stage 1: Public Live Chat
+## A conversation across two hosts
 
-**What it is.** A chat room attached to a community or to one post. Messages appear as they arrive. A user who joins late sees only what is sent from then on, or a short recent history.
+Alice uses Seedit and keeps her mailbox on A. Bob uses a different provider B. Both have enabled DMs. The clients can sleep while the mailboxes remain available.
 
-**How.** Each room is a pubsub topic. A message is a small signed record: the author's public key, the text, a timestamp and the room it belongs to, signed with the same key the author signs comments with. Clients subscribe to the topic, verify each signature and render what passes.
+1. **Find Bob.** Alice selects **Message** on Bob's profile or public post. Her client verifies the author's key, then looks up a current, owner-signed record describing where Bob accepts messages and which messaging keys he authorizes.
+2. **Ask once.** Alice's client encrypts a short request for Bob and saves it to a local outbox. It submits the ciphertext to B under B's limits for strangers. Alice needs permission to submit a request, never a full account on B.
+3. **Wait offline.** If B accepts the request, it holds it until Bob fetches it or it expires. If B is unreachable, Alice's outbox retries when her app can run again. A message still on Alice's device cannot reach Bob while that device is offline.
+4. **Decide privately.** Bob's client retrieves the request, verifies the sender and decrypts it locally. Bob can ignore, block or accept. Only acceptance permits an ongoing conversation. The sender gets no read receipt.
+5. **Reply to Alice.** Bob's client submits his encrypted reply to A. Alice reads it through her own mailbox. Each client preserves its own sent and received history according to the agreed recovery policy.
+6. **Keep talking.** While open, a client can listen for changes at its own mailbox. After a lost connection it fetches missed items. A live notification is only a hint. The durable delivery path must work without it.
 
-**What exists today.** pkc-js exposes the running libp2p node, including its pubsub service, through a public accessor. [pubsub-voting](https://github.com/bitsocialnet/pubsub-voting) is already a separate library built on it. So a chat library can send and receive on its own topics without any change to pkc-js. See [research/pkc-js-surface.md](research/pkc-js-surface.md) for the limits.
+The key difference from the [XMTP experiment](prototypes/xmtp-recipient-backend/) is where replies go. Sending to Bob should never force Alice to monitor B for the rest of the conversation. Test client-to-mailbox submission first and measure how much sender metadata it reveals. Whether to relay submissions through the sender's host remains [open](open-questions.md).
 
-**What is missing.**
+## Responsibilities
 
-- **Spam control.** A community's challenges run on its host node when a post is published. A pubsub chat message has no such gate, so anyone can flood a topic. This is the hard part of Stage 1.
-- **Moderation.** A moderator needs a way to remove a message or mute an author that all clients honour.
-- **History.** Whether a room keeps any, and who serves it.
+| Component | Responsibility |
+|---|---|
+| Shared Bitsocial Chat library | Resolve and verify identities, manage messaging sessions, handle consent, persist outgoing work, merge incoming events and support device changes. |
+| React integration | Expose account-scoped state and actions to Seedit and the flagship. Close listeners and clear visible private state on account changes. |
+| Client application | Render account, recipient, conversation, requests and recovery controls. Provide secure local storage appropriate to each platform. |
+| Profile node | Make the owner's signed discovery record available. The host can withhold it. It cannot authorize itself as the user's device. |
+| Standalone mailbox service | Accept bounded encrypted submissions, enforce quotas, store and expire ciphertext, authenticate retrieval and support migration. Forge, other providers and individuals can run the same service. |
+| Existing pkc-js node | Supply public identity and profile data. Keep private delivery separate from public communities and their update schedule. |
 
-**Relation to instant replies.** [pkc-js#24](https://github.com/pkcprotocol/pkc-js/issues/24) proposes showing replies before the community's next update. That would make ordinary threads feel live, with the community's own spam and moderation rules applied. Live chat as a separate library is the other route: faster to try, but it has to solve spam and moderation itself. They may converge.
+Keep dependencies optional for clients that only read public content. Try the design without a pkc-js change. If an owner-signed discovery record cannot be carried safely today, describe the missing capability and propose the smallest interoperable extension through a BSIP.
 
-## Stage 2: Private Messages
+## Identity and authorization
 
-**What it is.** A Reddit-style inbox. One user sends another a text message. The recipient reads it later from any app.
+- Identify people by the verified Bitsocial author key. A name can change hands, a profile host can change metadata and a wallet can be replaced. None of those events should silently redirect private messages.
+- Use dedicated messaging keys and a separate authorization for each installation. The public account key establishes ownership. The private account key stays under the user's control. Do not copy its raw bytes into a wallet or chat SDK.
+- Treat author sign-in, permission to join encrypted conversations and access to old history as three separate operations. Sharing an account across apps should not silently grant every app the full archive.
+- Make the mailbox record versioned, revocable and verifiable by the sender. Resolve how clients detect stale or conflicting records, especially on first use. Never trust a profile title, avatar or a field signed only by a hosting delegate.
+- If the recipient has no verified route, show that DMs are unavailable. Distinguish a missing route from a transient failure. Never infer a route from a tipping address or reveal the person behind a pseudonymous post.
 
-**Request and accept.** The first message to a stranger is a request. The recipient accepts it, ignores it or blocks the sender. Nothing further is delivered until they accept. This is the main defence against unwanted messages.
+## What the mailbox can learn
 
-**Encryption.** End to end, with a maintained and audited library, for example a double ratchet or MLS implementation. pkc-js has its own encryption for the challenge exchange, but it derives one fixed key per pair of users, so a leaked key would expose every past message. It is not a base for private messaging.
+The service needs enough information to route, limit and expire submissions. Even with end-to-end encryption, operators may observe addresses, connection times, sizes and access patterns. A malicious operator can delay or discard messages. Direct submission can reveal the sender's IP address to an unfamiliar host. Document these limits before inviting testers.
 
-**Where messages wait.** A recipient is often offline, so something has to hold their messages. The proposal is the recipient's own profile node, whether hosted or self-hosted. It stores ciphertext it cannot read, with a size quota and an expiry. A user who moves their profile to another host takes their mailbox with them.
+Do not publish encrypted messages, contact lists, device secrets, block lists or backups in a community, on IPFS or on a public pubsub topic. Keep the public discovery record minimal. Require explicit selection and preview before sharing any message with a provider for abuse handling. That report has a different audience from the conversation.
 
-**Keys.** A user's signing key stays on their devices. A publication reaches a node already signed, and the node never holds the key. A hosted profile node therefore cannot read its user's messages.
+Use a maintained, reviewed encryption implementation with support for asynchronous delivery and device changes. [MLS architecture](https://datatracker.ietf.org/doc/html/rfc9750/) is a starting point for evaluating which responsibilities stay with the application. An audit of a library does not cover our authorization, storage or recovery flows.
 
-**What is missing.**
+## Reliability and exit
 
-- **The mailbox.** pkc-js has no private storage on a node. A profile is an ordinary community, so everything in it is public. The mailbox has to be a service next to the node or a new part of pkc-js.
-- **Several devices.** A second device needs the conversation keys and the history. This is the largest piece of design work.
-- **Recovery.** What a user keeps after losing a device.
-- **Abuse.** A host stores ciphertext it cannot inspect. It needs quotas, a way for recipients to report a message, and a way to drop an abusive sender.
-- **Legal review** for any company that hosts mailboxes.
+A mailbox is temporary delivery storage. Treat local history, a user's optional encrypted backup and pending deliveries as different data with different lifetimes.
 
-**What it would give apps.** Direct messages, modmail and reports. A report can be a private message to a community's moderators that the app composes.
+| Event | Required behavior |
+|---|---|
+| The acknowledgement is lost | Retry without displaying the same message twice or advancing the encryption session twice. |
+| Two tabs send or reconnect together | Serialize changes to shared session state and recover pending work after a crash. |
+| One device reads first | Preserve the ability of other authorized devices to catch up within the stated limits. |
+| A phone is lost | Revoke it, update conversation membership and explain which previously received data cannot be withdrawn. |
+| Bob moves from B to C | Authorize C, transfer recoverable state, update discovery, refresh stale routes and demonstrate a new reply with B shut down. |
+| B disappears without warning | Restore from a surviving device or backup where possible. Identify any undelivered or unbacked-up content lost with B. Preserve the ability to receive new messages. |
 
-## Stage 3: Real-Time Private Chat
+## Optional backup delivery
 
-When both users are online, a Stage 2 message is also sent over a pubsub topic the two share, so it arrives at once. The mailbox remains the fallback and the record. No new storage or encryption is needed.
+The [Freenet and River comparison](research/existing-networks.md#freenet-and-river) suggests a useful distinction. A new request may need an online service to decide whether it passes the recipient's current spam checks. An accepted sender may already have permission to deliver. This does not require peers to repeat the private spam check on every message.
 
-## Stage 4: Groups and a Full Messenger
+After proving the single-mailbox path, test a second host explicitly chosen by Bob. With B offline, try to deliver one encrypted message from an accepted contact to the backup. A stranger without permission must still wait. Reconnect B and confirm that Bob sees one message. Repeat after a block, permission expiry, a device revocation and migration away from B.
 
-Not planned. Group encryption, attachments and calls are each large. The earlier stages should avoid choices that would block them, for example by picking an encryption scheme that can extend to groups.
+A disconnected host cannot learn about a new block instantly. Measure the possible delay, metadata exposure and extra storage. Distinguish accepting ciphertext from displaying it to Bob. If the permission is stale or the risk is unacceptable, keep the message in Alice's outbox. Backup delivery is an experiment, outside the alpha requirements.
 
-## What Runs Where
+## Other kinds of chat
 
-| Piece | Where it would live | What it does |
-|---|---|---|
-| Chat library | A package any Bitsocial app can install | Message formats, signing, verification, encryption, topics. |
-| Hooks | bitsocial-react-hooks, or a companion package | Rooms, conversations and inbox state for React apps. |
-| Mailbox | Beside or inside a profile node | Holds ciphertext for an offline recipient. Only if Stage 2 is built. |
-| Clients | Seedit, 5chan, WeTube and others | The chat and inbox screens. |
+Public live rooms could use signed messages on a community or post topic. They still need spam control, moderation, a history policy and support for clients without direct pubsub access. [Instant replies](https://github.com/pkcprotocol/pkc-js/issues/24) may cover some of the same needs. Neither is required for DMs.
+
+A personal DM to a moderator is possible within one-to-one messaging. A shared moderator inbox or private community reporting flow requires explicit rules for team access, turnover and historical messages. Groups, media and calls also need separate decisions.
