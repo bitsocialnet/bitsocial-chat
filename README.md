@@ -2,7 +2,7 @@
 
 **Build native, end-to-end encrypted direct messages for Bitsocial, starting with Seedit web.** A person you meet in a Seedit thread should be able to reply from the Bitsocial flagship app. You should both keep the conversation if either of you changes apps or moves to a different mailbox provider.
 
-**29 December 2026 · [M0 passed](prototypes/native-dm/RESULTS.md).** Fresh Seedit accounts authorized dedicated messaging keys, exchanged encrypted text and kept their history through browser restarts. The same Rust core exchanged messages with the browser on an iPhone simulator and an Android emulator. [Run the local prototype](prototypes/native-dm/). No messaging feature is enabled in Seedit. [M1](PLAN.md#m1-offline-delivery) will test offline delivery between two independent hosts.
+**29 December 2026 · [M1 passed locally](prototypes/native-dm/M1.md).** Two Seedit authors on separate mailbox hosts exchanged an encrypted request and reply without joining each other's host. The request survived a lost response, two host restarts and competing retries. A simulated three-day outage left public posting usable. [Run the prototype](prototypes/native-dm/#run-m1) or [run one host](prototypes/native-dm/mailbox/). The [Seedit web alpha](PLAN.md#m2-seedit-web-alpha) comes next. No DM interface is enabled in Seedit.
 
 ## What we are building
 
@@ -15,7 +15,7 @@ Native means that Bitsocial defines how apps find an inbox, contact it, authoriz
 
 ## What comes first
 
-1. Prove encrypted delivery between two Seedit users on different hosts, with one offline.
+1. Keep the [encrypted exchange](prototypes/native-dm/RESULTS.md) and [offline delivery](prototypes/native-dm/M1.md) checks passing.
 2. Run an opt-in Seedit web alpha in both interfaces. Keep existing reply notifications intact.
 3. Prove history recovery, device revocation and host migration. Continue the same thread in the Bitsocial flagship on web and mobile.
 4. Review the security and operating costs before wider release.
@@ -26,7 +26,7 @@ Public live chat, groups, shared moderator inboxes, attachments, presence, typin
 
 | Document | What to use it for |
 |---|---|
-| [Native prototype](prototypes/native-dm/) | Run the checks and review the [results](prototypes/native-dm/RESULTS.md), [threat model](prototypes/native-dm/THREATS.md) and [draft interoperability rules](prototypes/native-dm/INTEROP.md). |
+| [Native prototype](prototypes/native-dm/) | Run the checks and review the [delivery results](prototypes/native-dm/M1.md), [threat model](prototypes/native-dm/THREATS.md) and [draft interoperability rules](prototypes/native-dm/INTEROP.md). |
 | [Implementation plan and milestones](PLAN.md) | Start here for the next task, delivery estimates and tests for each milestone. |
 | [Decision of 28 December 2026](decisions/2026-12-28-native-dms.md) | Why native DMs come first, why Seedit, and why we are starting without a dedicated hire. |
 | [How delivery could work](how-it-could-work.md) | Proposed responsibilities, message flow, privacy limits and provider changes. |

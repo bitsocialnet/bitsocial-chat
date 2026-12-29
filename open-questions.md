@@ -4,19 +4,21 @@ The [decision](decisions/2026-12-28-native-dms.md) settles the direction, first 
 
 ## After M0 · Identity and encryption
 
-[The local exchange passed](prototypes/native-dm/RESULTS.md). Continue with OpenMLS for M1. Fresh and imported Seedit accounts authorized dedicated keys. Local history survived restarts, and a valid second device could not silently take over an existing session.
+[The local exchange passed](prototypes/native-dm/RESULTS.md). M1 retained OpenMLS. Fresh and imported Seedit accounts authorized dedicated keys. Local history survived restarts, and a valid second device could not silently take over an existing session.
 
-- **Discovery.** Where can an owner publish a record under a delegated profile or without a profile? How do we detect a withheld revocation on first contact? Test a repointed name, a dishonest delegate, conflicting routes and an offline host. Define one-time KeyPackage reservation under contention.
+- **Discovery.** M1 carried the signed record through a delegated profile and reserved one-time keys atomically. How can authors without profiles participate? How do we detect a withheld revocation on first contact? Test a repointed name and recovery from conflicting but authentic records.
 - **Messaging keys.** Which maintained bridge and durable provider can support React Native, concurrent devices and rollback protection? Measure low-end phones and test membership changes, app suspension and store upgrades. Keep the browser dependency off the feed startup path.
 - **Account authority.** How can the owner authorize or refuse a new installation after restoration? What happens on account-key compromise? Test wallet-less and legacy accounts and confirm that changing wallets leaves the inbox intact.
 - **Compatibility.** Turn the [draft rules](prototypes/native-dm/INTEROP.md) into independently verifiable fixtures. Confirm what discovery needs from pkc-js before proposing an API. Both M0 endpoints use the same Rust implementation.
 
-## M1 · Delivery and abuse
+## After M1 · Delivery and abuse
 
-- **Submission.** Can a sender write directly to an unfamiliar mailbox safely from a browser? Compare direct submission with a relay for address exposure, endpoint safety, availability and cost. Neither design should require foreign inbox registration.
-- **Requests.** How does the mailbox enforce one pending request and require consent for follow-ups without publishing the contact graph? Compare challenges, recipient-issued permissions and limits per mailbox. Test fresh identities, simultaneous requests in both directions, ignore, block and explicit unblock.
-- **Retention.** Set and publish limits for request size, ciphertext per user, unread lifetime, retry deadlines and discarded items. Who can delete which copies? What remains after expiry or a block? Test multiple devices with one offline past the limit.
-- **Retries.** How are duplicates recognized after a restart or host change? What happens if an acknowledgement is lost, a session update arrives out of order or the local outbox fills? Test each failure before calling a message sent.
+[The two-host test passed locally](prototypes/native-dm/M1.md). These questions remain before a broader trial.
+
+- **Submission.** Compare direct submission with a relay for sender IP exposure, endpoint safety, availability and cost. The prototype explicitly allows the two test origins. Define the policy for unfamiliar providers.
+- **Requests.** Per-inbox limits isolate accepted mail, but a stranger can still occupy both slots or exhaust one-use keys. Compare private challenges and other admission policies. Review the provisional tie-break for simultaneous requests and the cooldown for ignored requests.
+- **Retention.** Evaluate the [published budgets](prototypes/native-dm/mailbox/README.md#operational-limits) under real traffic. How long should a sender wait for a first reply? Test multiple devices with one offline past the limit.
+- **Retries.** How should deduplication survive provider migration or database restoration? How should the app handle a full local outbox, an expired request with an uncertain receipt, or a gap larger than the tested reordering window?
 
 ## M2 · Seedit
 

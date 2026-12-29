@@ -9,7 +9,9 @@ pub(crate) const TTL: u64 = 86_400;
 // Start new grants slightly in the past for skew between honest clocks.
 // This margin is inside the signed lifetime. Verification never extends expiry.
 const CLOCK_MARGIN: u64 = 30;
+pub(crate) const MAIL_TTL: u64 = 14 * TTL;
 const DOMAIN: &str = "bitsocial-chat/m0/device/v1";
+const MAIL_DOMAIN: &str = "bitsocial-chat/m1/device/v2";
 const ED25519_ID: [u8; 6] = [0, 36, 8, 1, 18, 32]; // identity multihash of libp2p Ed25519 key
 
 #[derive(Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
@@ -31,7 +33,7 @@ fn now() -> Result<u64> {
         .map_err(|_| "clock")
 }
 
-fn owner_key(author: &str) -> Result<VerifyingKey> {
+pub(crate) fn owner_key(author: &str) -> Result<VerifyingKey> {
     // M0 supports only canonical, inline Ed25519 peer IDs (no alias or wallet).
     if author.len() != 52 {
         return Err("unsupported author");
@@ -44,18 +46,23 @@ fn owner_key(author: &str) -> Result<VerifyingKey> {
 }
 
 impl Record {
-    pub(crate) fn draft(author: &str, sequence: u32, package: &KeyPackage) -> Result<Self> {
+    pub(crate) fn draft(
+        author: &str,
+        sequence: u32,
+        package: &KeyPackage,
+        version: u8,
+    ) -> Result<Self> {
         owner_key(author)?;
         if sequence == 0 {
             return Err("sequence");
         }
         let not_before = now()?.checked_sub(CLOCK_MARGIN).ok_or("clock")?;
         Ok(Self {
-            version: 1,
+            version,
             author: author.to_owned(),
             sequence,
             not_before,
-            expires: not_before + TTL,
+            expires: not_before + if version == 2 { MAIL_TTL } else { TTL },
             key_package: encode(
                 package
                     .tls_serialize_detached()
@@ -66,22 +73,28 @@ impl Record {
     }
 
     pub fn signing_bytes(&self) -> Vec<u8> {
+        let domain = if self.version == 2 {
+            MAIL_DOMAIN
+        } else {
+            DOMAIN
+        };
         format!(
-            "{DOMAIN}\n{}\n{}\n{}\n{}\n{}",
+            "{domain}\n{}\n{}\n{}\n{}\n{}",
             self.author, self.sequence, self.not_before, self.expires, self.key_package
         )
         .into_bytes()
     }
 
     pub(crate) fn verify(&self, expected: &str, provider: &Provider) -> Result<KeyPackage> {
-        if self.version != 1 || self.sequence == 0 || self.author != expected {
+        if !matches!(self.version, 1 | 2) || self.sequence == 0 || self.author != expected {
             return Err("wrong author or record version");
         }
         let clock = now()?;
+        let ttl = if self.version == 2 { MAIL_TTL } else { TTL };
         if self.not_before == 0
             || self.not_before > clock
             || self.expires <= clock
-            || self.expires - self.not_before > TTL
+            || self.expires - self.not_before > ttl
         {
             return Err("invalid authorization lifetime");
         }

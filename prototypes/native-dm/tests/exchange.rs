@@ -275,3 +275,38 @@ fn fresh_authorization_covers_the_observed_android_clock_offset() {
     assert!((grant.not_before..grant.expires).contains(&receiver_clock));
     assert_eq!(grant.expires - grant.not_before, 86_400);
 }
+
+#[test]
+fn mail_grants_are_distinct_and_a_full_inbox_can_arrive_backwards() {
+    fn mail(owner: Owner) -> Device {
+        let draft = Device::prepare_mail(&owner.address, 1).unwrap();
+        let signature = owner.key.sign(&draft.record().signing_bytes());
+        draft.authorize(&signature.to_bytes()).unwrap()
+    }
+    let mut a = mail(Owner::new(1));
+    let mut b = mail(Owner::new(2));
+    let old = Owner::new(2).device(1);
+    let (alice, bob) = (a.record().clone(), b.record().clone());
+    assert_eq!(bob.version, 2);
+    assert_eq!(bob.expires - bob.not_before, 14 * 86_400);
+    assert_eq!(
+        a.send(&bob.author, old.record(), "mixed").err(),
+        Some("device protocol mismatch")
+    );
+    let first = a.send(&bob.author, &bob, "request").unwrap();
+    b.receive(&alice.author, &alice, &first).unwrap();
+    let mut packets = vec![];
+    for index in 0..16 {
+        let text = index.to_string();
+        let packet = a.send(&bob.author, &bob, &text).unwrap();
+        let reply = b.send(&alice.author, &alice, &text).unwrap();
+        packets.push((text, packet, reply));
+    }
+    a = restart(a);
+    b = restart(b);
+    for (text, packet, reply) in packets.into_iter().rev() {
+        assert_eq!(b.receive(&alice.author, &alice, &packet), Ok(text.clone()));
+        assert_eq!(a.receive(&bob.author, &bob, &reply), Ok(text));
+        assert!(b.receive(&alice.author, &alice, &packet).is_err());
+    }
+}

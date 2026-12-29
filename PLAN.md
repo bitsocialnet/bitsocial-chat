@@ -1,17 +1,17 @@
 # Native DM implementation plan
 
-**29 December 2026 · M0 passed locally.** [Decision](decisions/2026-12-28-native-dms.md) · [Proposed design](how-it-could-work.md) · [Unresolved choices](open-questions.md)
+**29 December 2026 · M0 and M1 passed locally.** [Decision](decisions/2026-12-28-native-dms.md) · [Proposed design](how-it-could-work.md) · [Unresolved choices](open-questions.md)
 
-**Next task · [M1](#m1-offline-delivery).** Keep the [verified encryption core](prototypes/native-dm/) and replace the disposable test pipe with two bounded mailbox services. First prove that Alice can submit a request to an offline Bob on another host without joining it. Require a verified, current route and a one-time key package.
+**Next task · [M2](#m2-seedit-web-alpha).** Connect the [tested mailbox client](prototypes/native-dm/web/mail-client.mjs) to an opt-in Seedit inbox for disposable accounts. Replace the test editor adapter with a scoped signing action. Keep public reply notifications independent and show the difference between a local draft, a queued send, a host receipt and an expired send.
 
 ## Roadmap
 
-The working assumption is one maintainer using AI assistance alongside other Bitsocial work. Estimates are **cumulative from kickoff**. The original targets assumed a January 2027 start. M0 ran on 29 December 2026. Revisit the remaining estimates at the six-week checkpoint using actual delivery results.
+The working assumption is one maintainer using AI assistance alongside other Bitsocial work. Estimates are **cumulative from kickoff**. The original targets assumed a January 2027 start. M0 and M1 ran on 29 December 2026. Revisit the remaining estimates at the six-week checkpoint using actual delivery results.
 
 | Milestone | Main priority | Alongside other work | Working target |
 |---|---:|---:|---|
 | [M0 · Encrypted exchange](#m0-encrypted-exchange) | 3–7 days | 1–2 weeks | Passed 29 Dec 2026 |
-| [M1 · Offline delivery](#m1-offline-delivery) | 2–3 weeks | 4–6 weeks | January–February |
+| [M1 · Offline delivery](#m1-offline-delivery) | 2–3 weeks | 4–6 weeks | Passed locally 29 Dec 2026 |
 | [M2 · Seedit web alpha](#m2-seedit-web-alpha) | 4–6 weeks | 2–3 months | March |
 | [M3 · Devices and migration](#m3-devices-and-migration) | 2–3 months | 4–6 months | June |
 | [M4 · Cross-platform beta](#m4-cross-platform-beta) | 4–6 months | 7–10 months | September readiness review, Q4 rollout if ready |
@@ -41,13 +41,15 @@ For each milestone, record the client and host revisions, platforms, test condit
 
 **Question.** Can Alice on host A reach Bob on host B without joining B or relying on Forge?
 
-- [ ] Define a small mailbox service beside the profile node. Provide owner-authorized device management, public delivery information, bounded request submission, authenticated retrieval, acknowledgements and expiry. Document the minimum a self-hoster needs.
-- [ ] Run two installations with separate storage and credentials. Resolve the owner's signed mailbox information from a real test profile. Keep message bodies, requests, private relationships and backups off public feeds and IPFS.
-- [ ] Persist outgoing work across restarts. Distinguish queued locally, accepted by a mailbox, retryable failure and terminal failure. Use stable message identifiers and duplicate suppression. A mailbox acknowledgement does not mean someone read a message.
-- [ ] Enforce one pending request per sender and recipient, plus limits that still work when senders create new identities. Separate request capacity from accepted mail. Fill the request queue and verify that an accepted contact can still deliver and existing mail survives. Test accept, ignore, block, oversized messages and expiry.
-- [ ] Run failures deliberately. Close Bob's app, lose the acknowledgement after storage, restart both hosts, retry from two tabs and restore connectivity. Separately take B offline for a simulated three days and test recovery within and beyond the retention policy.
+- [x] Define a small mailbox service beside the profile node. Provide owner-authorized device management, public delivery information, bounded request submission, authenticated retrieval, acknowledgements and expiry. Document the minimum a self-hoster needs.
+- [x] Run two installations with separate storage and credentials. Resolve the owner's signed mailbox information from a real test profile. Keep message bodies, requests, private relationships and backups off public feeds and IPFS.
+- [x] Persist outgoing work across restarts. Distinguish queued locally, accepted by a mailbox, retryable failure and terminal failure. Use stable message identifiers and duplicate suppression. A mailbox acknowledgement does not mean someone read a message.
+- [x] Enforce one pending request per sender and recipient, plus limits that still work when senders create new identities. Separate request capacity from accepted mail. Fill the request queue and verify that an accepted contact can still deliver and existing mail survives. Test accept, ignore, block, oversized messages and expiry.
+- [x] Run failures deliberately. Close Bob's app, lose the acknowledgement after storage, restart both hosts, retry from two tabs and restore connectivity. Separately take B offline for a simulated three days and test recovery within and beyond the retention policy.
 
 **Pass when** Bob returns to one request, accepts it and replies through Alice's mailbox. Retrying the same send and reordering delivery create no duplicates. Neither user needs a local account at the other's host. A mailbox outage leaves ordinary Seedit reading and posting usable.
+
+**[Local result and reproduction](prototypes/native-dm/M1.md) · 29 December 2026.** Five fresh Seedit accounts used delegated profiles on an isolated PKC network. Two processes kept separate credentials and SQLite files. The request and reply, crossed first requests, full queues, a reversed 16-message batch, host crashes, concurrent tabs, retention and ordinary public posting all passed. [Self-hosting instructions](prototypes/native-dm/mailbox/README.md) cover the test service. Internet operation, secure recovery, multi-device sessions and a user-facing inbox remain untested.
 
 **Six-week review.** Demonstrate the furthest working flow, list the observed blockers and re-estimate the rest. Keep the no-hire plan unless a specific gap warrants specialist help.
 

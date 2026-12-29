@@ -3,10 +3,10 @@ import { origin } from './browser.mjs'
 // Playwright adapter for a freshly generated account in the pinned app. Nothing
 // from the editor leaves this page except an address and signatures. Keep this
 // helper outside the web client. Do not run it in an existing browser profile.
-export async function connect(page) {
+export async function connect(page, mailboxes) {
   await page.goto(origin + '/?ui=modern#/settings/account-data', { waitUntil: 'domcontentloaded' })
   await showEditor(page)
-  return page.evaluate(async () => {
+  return page.evaluate(async allowedOrigins => {
     const account = () => JSON.parse(document.getElementById('ACCOUNT_DATA_EDITOR').env.editor.getValue()).account
     const author = () => {
       const { author, signer } = account()
@@ -47,8 +47,12 @@ export async function connect(page) {
       return base64url(btoa(String.fromCharCode(...await sign(bytes))))
     }
     window.m0 = { current, enroll: sequence => current.enroll(sign, sequence), alternate, signRecord }
+    if (allowedOrigins) {
+      const { mailboxClient } = await import('/web/mail-client.mjs')
+      window.box = mailboxClient({ currentAuthor: author, sign, lookup: window.lookupProfile, allowedOrigins })
+    }
     return { author: author(), loadMs }
-  })
+  }, mailboxes)
 }
 
 export async function showEditor(page) {

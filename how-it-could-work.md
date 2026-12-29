@@ -1,13 +1,13 @@
 # How native DMs could work
 
-The [decision](decisions/2026-12-28-native-dms.md) fixes the product goal and the [plan](PLAN.md) defines how to test it. The [M0 prototype](prototypes/native-dm/) uses OpenMLS with two preselected devices and a disposable transport. The host behavior below is proposed. The [experiment’s wire format](prototypes/native-dm/INTEROP.md) and browser snapshot are provisional.
+The [decision](decisions/2026-12-28-native-dms.md) fixes the product goal and the [plan](PLAN.md) defines how to test it. [M1](prototypes/native-dm/M1.md) demonstrated the two-host path with OpenMLS on a private test network. The Seedit interface, live updates, recovery and migration below remain proposals. The [experiment’s wire format](prototypes/native-dm/INTEROP.md) and browser snapshot are provisional.
 
 ## A conversation across two hosts
 
 Alice uses Seedit and keeps her mailbox on A. Bob uses a different provider B. Both have enabled DMs. The clients can sleep while the mailboxes remain available.
 
 1. **Find Bob.** Alice selects **Message** on Bob's profile or public post. Her client verifies the author's key, then looks up a current, owner-signed record describing where Bob accepts messages and which messaging keys he authorizes.
-2. **Ask once.** Alice's client encrypts a short request for Bob and saves it to a local outbox. It submits the ciphertext to B under B's limits for strangers. Alice needs permission to submit a request, never a full account on B.
+2. **Ask once.** Alice's client saves a short request in the sealed local outbox. When online it reserves a one-use key from B, encrypts the request and saves the exact packet before transmission. It authorizes Bob's reply on A and submits the request to B. Alice needs permission to submit a request, never a full account on B.
 3. **Wait offline.** If B accepts the request, it holds it until Bob fetches it or it expires. If B is unreachable, Alice's outbox retries when her app can run again. A message still on Alice's device cannot reach Bob while that device is offline.
 4. **Decide privately.** Bob's client retrieves the request, verifies the sender and decrypts it locally. Bob can ignore, block or accept. Only acceptance permits an ongoing conversation. The sender gets no read receipt.
 5. **Reply to Alice.** Bob's client submits his encrypted reply to A. Alice reads it through her own mailbox. Each client preserves its own sent and received history according to the agreed recovery policy.
@@ -26,7 +26,7 @@ The key difference from the [XMTP experiment](prototypes/xmtp-recipient-backend/
 | Standalone mailbox service | Accept bounded encrypted submissions, enforce quotas, store and expire ciphertext, authenticate retrieval and support migration. Forge, other providers and individuals can run the same service. |
 | Existing pkc-js node | Supply public identity and profile data. Keep private delivery separate from public communities and their update schedule. |
 
-Keep dependencies optional for clients that only read public content. Try the design without a pkc-js change. If an owner-signed discovery record cannot be carried safely today, describe the missing capability and propose the smallest interoperable extension through a BSIP.
+Keep dependencies optional for clients that only read public content. [The M1 profile test](research/pkc-js-surface.md#profiles-are-public) used the existing pkc-js release. Before standardizing a discovery record, address fresh lookups, independent implementations and owners without profiles.
 
 ## Identity and authorization
 

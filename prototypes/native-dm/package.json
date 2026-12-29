@@ -1,0 +1,6 @@
+{
+  "name": "bitsocial-native-dm-prototype",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" }
+}

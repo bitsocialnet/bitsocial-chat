@@ -1,8 +1,10 @@
-# Native direct messages · M0
+# Native direct messages · M0 and M1
 
-[Results](RESULTS.md) · [Threat model](THREATS.md) · [Interoperability draft](INTEROP.md) · [Roadmap](../../PLAN.md)
+[M0 results](RESULTS.md) · [M1 results](M1.md) · [Threat model](THREATS.md) · [Interoperability draft](INTEROP.md) · [Roadmap](../../PLAN.md)
 
 This is a local experiment with real Seedit signing identities and disposable text. It runs unmodified Seedit in separate browser profiles, authorizes fresh OpenMLS devices, exchanges an encrypted first message, closes both browsers, sends a reply and reopens them again. A third account gets the same public material and cannot decrypt the message.
+
+M1 replaces the test pipe with two separately operated mailbox processes. The browser discovers the other installation from a real PKC profile and stores outgoing work across crashes. The [mailbox guide](mailbox/README.md) covers running one host.
 
 **Use generated test accounts only.** There is no public service, production signing integration, recovery mechanism or DM interface. Never use a personal key or point the tests at an existing profile.
 
@@ -17,9 +19,32 @@ rustup target add wasm32-unknown-unknown
 
 The first run can download Rust crates, wasm-bindgen, Yarn packages and Chromium. It archives the pinned commit into `target/seedit`, builds with its immutable lockfile and uses its Playwright version. No checkout, account or browser data from Seedit is changed. The test serves static assets through Playwright, blocks external app requests and WebSockets, and removes its temporary browser profiles on exit. The project build outputs stay under ignored `target/` and `pkg/`. Package managers and Playwright can also use their normal download caches.
 
-Expect six Rust tests, two browser tests and a separate Seedit → native → Seedit pass. The tests check identity, history, tampering, replay, expiry, third-party access, account changes, storage failure and simultaneous sends. Only synthetic text is used. See [the recorded run](RESULTS.md) for what these assertions establish.
+Expect seven Rust tests including the new M1 reordering regression, two M0 browser tests and a separate Seedit → native → Seedit pass. The tests check identity, history, tampering, replay, expiry, third-party access, account changes, storage failure and simultaneous sends. Only synthetic text is used. See [the original M0 run](RESULTS.md) for what the first six tests established.
 
-### Repeat individual checks
+## Run M1
+
+In addition to the prerequisites above, install Kubo with `ipfs` on PATH, Python 3 and a C++ build toolchain for the pinned SQLite binding. This command includes the M0 checks.
+
+```sh
+./verify-m1.sh
+```
+
+The runner builds only the required native dependency in the archived app, then runs the service tests, Seedit device lifecycle and five-account exchange. The exchange uses temporary loopback ports for two mailboxes, an authenticated test RPC and a fresh offline Kubo repository without swarm peers. Only the test origins are allowed. The test deliberately stops both mailboxes and advances the fixture clocks. It never uses the system IPFS repository or changes the system clock.
+
+After the initial build, rerun individual M1 suites or repeat the exchange in other engines.
+
+```sh
+node --test --test-concurrency=1 tests/mailbox.test.mjs tests/devices.test.mjs tests/m1.test.mjs
+(
+  export PLAYWRIGHT_BROWSERS_PATH="$PWD/target/playwright"
+  node target/seedit/node_modules/playwright/cli.js install firefox webkit
+  for browser in firefox webkit; do
+    M1_BROWSER="$browser" node --test --test-concurrency=1 tests/devices.test.mjs tests/m1.test.mjs
+  done
+)
+```
+
+### Repeat individual M0 checks
 
 ```sh
 cargo test --locked
@@ -63,4 +88,4 @@ rustup target add aarch64-linux-android
 - [Seedit test adapter](scripts/seedit.mjs) reads only the disposable account via the account editor and signs inside that browser. Production should use a scoped signing action in the active app. The test harness is trusted and can inspect the browser. A mailbox must never get that privilege.
 - [Browser test](tests/seedit.test.mjs) copies only the packet between peers. [Native probe](examples/peer.rs) and [its driver](scripts/peer-smoke.mjs) also exchange public authorization data to provision the native device. There is no shared application database, installed host or network delivery.
 
-M0 has one pair, one device each and a 24-hour authorization. After expiry, run with new profiles. Existing local history does not prove backup or recovery. The [next milestone](../../PLAN.md#m1-offline-delivery) owns real discovery, package consumption and offline delivery.
+M0 has one pair, one device each and a 24-hour authorization. M1 uses one active installation per owner with a separate 14-day grant and one session per contact. The [mail client](web/mail-client.mjs) and [host](mailbox/server.mjs) use a shared [wire validator](web/mail-protocol.mjs). Both are prototypes. Neither test establishes backup or recovery. [M2](../../PLAN.md#m2-seedit-web-alpha) owns the opt-in app integration.

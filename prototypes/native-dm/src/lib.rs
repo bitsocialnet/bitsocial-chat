@@ -1,4 +1,4 @@
-//! One pair of preselected devices. No directory, mailbox, backups or rekeying.
+//! Each session is one pair of authorized devices. Delivery sits outside this core.
 mod authority;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -21,7 +21,7 @@ fn decode(value: &str) -> Result<Vec<u8>> {
     B64.decode(value).map_err(|_| "base64url")
 }
 
-/// The only type carried by the disposable transport.
+/// The encrypted portion of a delivery.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Packet {
@@ -69,16 +69,30 @@ fn snapshot(provider: &Provider) -> Result<Vec<(String, String)>> {
 impl Device {
     /// Return a local draft. Ask the author to sign only record().signing_bytes().
     pub fn prepare(author: &str, sequence: u32) -> Result<Self> {
+        Self::prepare_version(author, sequence, 1)
+    }
+
+    /// One owner-authorized device per M1 session. Longer lifetime for offline delivery.
+    pub fn prepare_mail(author: &str, sequence: u32) -> Result<Self> {
+        Self::prepare_version(author, sequence, 2)
+    }
+
+    fn prepare_version(author: &str, sequence: u32, version: u8) -> Result<Self> {
+        let ttl = if version == 2 {
+            authority::MAIL_TTL
+        } else {
+            authority::TTL
+        };
         let provider = Provider::default();
         let signer =
             SignatureKeyPair::new(SUITE.signature_algorithm()).map_err(|_| "device key")?;
         signer.store(provider.storage()).map_err(|_| "store key")?;
         let bundle = KeyPackage::builder()
-            .key_package_lifetime(Lifetime::new(authority::TTL))
+            .key_package_lifetime(Lifetime::new(ttl))
             .build(SUITE, &provider, &signer, credential(author, &signer))
             .map_err(|_| "build package")?;
         Ok(Self {
-            local: Record::draft(author, sequence, bundle.key_package())?,
+            local: Record::draft(author, sequence, bundle.key_package(), version)?,
             session: None,
             store: snapshot(&provider)?,
         })
@@ -86,6 +100,17 @@ impl Device {
 
     pub fn record(&self) -> &Record {
         &self.local
+    }
+
+    fn ratchet_config(&self) -> SenderRatchetConfiguration {
+        let default = SenderRatchetConfiguration::default();
+        if self.local.version == 2 {
+            // M1 permits one full 16-envelope inbox in arbitrary order.
+            // Retain skipped keys only for this bounded window.
+            SenderRatchetConfiguration::new(16, default.maximum_forward_distance())
+        } else {
+            default
+        }
     }
 
     pub fn authorize(mut self, signature: &[u8]) -> Result<Self> {
@@ -99,6 +124,9 @@ impl Device {
     }
 
     fn verify(&self, expected: &str, peer: &Record) -> Result<Verified> {
+        if peer.version != self.local.version {
+            return Err("device protocol mismatch");
+        }
         if expected == self.local.author {
             return Err("self contact");
         }
@@ -149,6 +177,7 @@ impl Device {
             None => {
                 let config = MlsGroupCreateConfig::builder()
                     .ciphersuite(SUITE)
+                    .sender_ratchet_configuration(self.ratchet_config())
                     .use_ratchet_tree_extension(true)
                     .build();
                 let mut group = MlsGroup::new(
@@ -191,6 +220,7 @@ impl Device {
                     return Err("expected Welcome");
                 };
                 let config = MlsGroupJoinConfig::builder()
+                    .sender_ratchet_configuration(self.ratchet_config())
                     .use_ratchet_tree_extension(true)
                     .build();
                 StagedWelcome::new_from_welcome(provider, &config, welcome, None)
