@@ -46,7 +46,7 @@ export async function post({ data, signer }, check, origin, op, body, invitation
   if (op === 'enroll') headers.authorization = 'Bearer ' + invitation
   const payload = JSON.stringify(proof)
   requireThat(new TextEncoder().encode(payload).length <= MAX_BODY, 'too-large', 413)
-  check()
+  await check()
   try {
     const response = await fetch(origin + '/m1/' + op, {
       method: 'POST', headers, body: payload, mode: 'cors', credentials: 'omit',
@@ -62,5 +62,5 @@ export async function post({ data, signer }, check, origin, op, body, invitation
   } catch (error) {
     if (error instanceof MailError) throw error
     throw new MailError('unreachable', 503)
-  } finally { check() }
+  } finally { await check() }
 }

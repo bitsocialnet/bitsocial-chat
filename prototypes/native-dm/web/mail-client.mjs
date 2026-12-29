@@ -1,7 +1,7 @@
 // Seedit supplies a current-account reader, a signer and a PKC profile lookup.
 // All device secrets, MLS sessions, outbox bodies and history stay in this origin.
 import initialize, { step } from '../pkg/bitsocial_chat_m0.js'
-import { openDatabase, read, write } from './vault.mjs'
+import { discardPending, openDatabase, read, write } from './vault.mjs'
 import { discover, post } from './mail-transport.mjs'
 import {
   address, authenticate, decode, encode, now, requireThat, routeBytes, utf8,
@@ -44,16 +44,27 @@ function expireRequests(data) {
   }
 }
 
-export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
+export function mailboxClient({ currentAuthor, isSelected, sign, lookup, allowedOrigins }) {
   const author = currentAuthor()
   address(author)
   const check = () => requireThat(currentAuthor() === author, 'account-changed')
+
+  // An older app tab can change the selected account without notifying us.
+  // Read the shared selection outside transactions, then check this tab again.
+  const recheck = async () => {
+    check()
+    if (isSelected) {
+      requireThat(await isSelected(), 'account-changed')
+      check()
+    }
+  }
 
   // A tab always re-reads the latest committed snapshot under this lock.
   // Never hold an IndexedDB transaction open across a network request.
   async function access(operation, installing = false) {
     await ready
     return navigator.locks.request('bitsocial-chat/m1/' + author, async () => {
+      await recheck()
       const db = await openDatabase('bitsocial-chat-m1-v1')
       try {
         check()
@@ -61,8 +72,8 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
         check()
         requireThat(installing || saved, 'no-device')
         if (saved) expireRequests(saved.data)
-        const save = () => write(db, author, saved, check)
-        const send = (origin, op, body) => post(saved, check, origin, op, body)
+        const save = () => write(db, author, saved, recheck)
+        const send = (origin, op, body) => post(saved, recheck, origin, op, body)
         const own = (op, body) => send(saved.data.route.origin, op, body)
         // Share profile reads within one batch only. Every new operation
         // rechecks the signed route, including retries of saved ciphertext.
@@ -72,7 +83,7 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
           return profiles.get(address)
         }, peer, allowedOrigins, pin)
         const result = await operation({ saved, data: saved?.data, db, save, send, own, resolve })
-        check()
+        await recheck()
         return result
       } finally { db.close() }
     })
@@ -104,6 +115,7 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
       requireThat(!saved || saved.data.route.origin === origin, 'wrong-host')
       const staging = 'pending/' + author
       let candidate = await read(db, author, staging)
+      const firstEnrollment = action === 'enroll' && !candidate
       requireThat(!candidate || candidate.data.route.origin === origin, 'wrong-host')
       if (!candidate || candidate.data.route.expires <= now() || candidate.data.installing !== action) {
         const enabled = action !== 'revoke'
@@ -121,12 +133,22 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
         candidate = { key, signer: pair.privateKey, data }
         // Never overwrite the working device on a rejected enrollment. If the
         // response is lost, the exact new keys survive a browser restart.
-        await write(db, staging, candidate, check)
+        await write(db, staging, candidate, recheck)
       }
       const { data } = candidate
       verifyRoute(data.route, author, now(), true)
       const grants = Object.values(data.pool).map(state => state.local)
-      const result = await post(candidate, check, origin, 'enroll', { grants }, invitation)
+      let result
+      try {
+        result = await post(candidate, recheck, origin, 'enroll', { grants }, invitation)
+      } catch (error) {
+        // The host rejects a bad invitation before registering the device.
+        // A retry can follow a lost receipt. Never discard an older candidate.
+        if (firstEnrollment && error instanceof MailError && error.status === 403 && error.message === 'invitation-required') {
+          await discardPending(db, author, check)
+        }
+        throw error
+      }
       requireThat(result.enrolled === data.route.enabled, 'enrollment-failed')
       const blocked = Object.entries(saved?.data.contacts ?? {}).filter(([, c]) => c.phase === 'blocked')
       data.contacts = Object.fromEntries(blocked)
@@ -137,34 +159,38 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
       data.outbox = saved?.data.outbox ?? []
       for (const entry of data.outbox.filter(unfinished)) terminal(entry, 'device-changed')
       delete data.installing
-      await write(db, author, candidate, check, staging)
+      await write(db, author, candidate, recheck, staging)
       return data.route
     }, true)
   }
 
-  function refill(count) {
-    return access(async ({ data, save, own }) => {
-      verifyRoute(data.route, author)
-      if (!data.replenishing) {
-        data.replenishing = await makeStock(data, count)
+  async function uploadStock({ data, save, own }, count) {
+    if (!data.replenishing) {
+      data.replenishing = await makeStock(data, count)
+      await save()
+    }
+    let result
+    try {
+      result = await own('stock', { grants: data.replenishing })
+    } catch (error) {
+      if (error instanceof MailError && error.message === 'stock-full') {
+        // A definitive rejection rolls back this entire upload. Ambiguous
+        // network failures keep the same keys for the next attempt.
+        for (const grant of data.replenishing) delete data.pool[grant.signature]
+        delete data.replenishing
         await save()
       }
-      let result
-      try {
-        result = await own('stock', { grants: data.replenishing })
-      } catch (error) {
-        if (error instanceof MailError && error.message === 'stock-full') {
-          // A definitive rejection rolls back this entire upload. Ambiguous
-          // network failures keep the same keys for the next attempt.
-          for (const grant of data.replenishing) delete data.pool[grant.signature]
-          delete data.replenishing
-          await save()
-        }
-        throw error
-      }
-      delete data.replenishing
-      await save()
-      return result
+      throw error
+    }
+    delete data.replenishing
+    await save()
+    return result
+  }
+
+  function refill(count) {
+    return access(session => {
+      verifyRoute(session.data.route, author)
+      return uploadStock(session, count)
     })
   }
 
@@ -318,9 +344,10 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
     data.acks[key] = { peer, id: body.id }
   }
 
-  function pull() {
+  function pull({ replenishTo = 0 } = {}) {
     return access(async ({ data, save, own, resolve }) => {
       verifyRoute(data.route, author)
+      requireThat(Number.isInteger(replenishTo) && replenishTo >= 0 && replenishTo <= limits.stock, 'invalid-stock')
       const { items } = await own('fetch', {})
       requireThat(Array.isArray(items) && items.length <= limits.mail + limits.requests, 'bad-inbox')
       const rejected = []
@@ -350,6 +377,12 @@ export function mailboxClient({ currentAuthor, sign, lookup, allowedOrigins }) {
       }
       for (const [key, expires] of Object.entries(data.seen)) if (expires <= now()) delete data.seen[key]
       await save()
+      // Check persisted state under the same lock as the pull. A preceding
+      // tab may have committed the request or lost the upload receipt.
+      if (replenishTo) {
+        const missing = replenishTo - Object.keys(data.pool).length
+        if (data.replenishing || missing > 0) await uploadStock({ data, save, own }, missing)
+      }
       return { ...view(data), rejected }
     })
   }

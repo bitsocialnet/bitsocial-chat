@@ -32,12 +32,22 @@ export async function read(db, author, slot = author) {
   return { key, data, signer: saved.signer }
 }
 
+export function discardPending(db, author, check) {
+  check()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite', { durability: 'strict' })
+    tx.objectStore(store).delete('pending/' + author)
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error ?? new Error('device storage aborted'))
+  })
+}
+
 export async function write(db, slot, { key, data, signer }, check, remove) {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const sealed = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: utf8.encode(slot) }, key, utf8.encode(JSON.stringify(data))
   )
-  check()
+  await check()
   // Group state and visible history change in one transaction. Never return an
   // outbound packet to the caller until that transaction has committed.
   await transaction(db, slot, signer ? { key, iv, sealed, signer } : { key, iv, sealed }, remove)

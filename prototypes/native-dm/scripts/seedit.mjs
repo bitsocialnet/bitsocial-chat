@@ -49,7 +49,9 @@ export async function connect(page, mailboxes) {
     window.m0 = { current, enroll: sequence => current.enroll(sign, sequence), alternate, signRecord }
     if (allowedOrigins) {
       const { mailboxClient } = await import('/web/mail-client.mjs')
-      window.box = mailboxClient({ currentAuthor: author, sign, lookup: window.lookupProfile, allowedOrigins })
+      const options = { currentAuthor: author, sign, lookup: window.lookupProfile, allowedOrigins }
+      window.box = mailboxClient(options)
+      window.withSelection = isSelected => mailboxClient({ ...options, isSelected })
     }
     return { author: author(), loadMs }
   }, mailboxes)
