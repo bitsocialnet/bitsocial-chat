@@ -1,6 +1,6 @@
 # How native DMs could work
 
-The [decision](decisions/2026-12-28-native-dms.md) fixes the product goal and the [plan](PLAN.md) defines how to test it. This is a proposed design. No wire format, encryption library or storage policy has been adopted.
+The [decision](decisions/2026-12-28-native-dms.md) fixes the product goal and the [plan](PLAN.md) defines how to test it. The [M0 prototype](prototypes/native-dm/) uses OpenMLS with two preselected devices and a disposable transport. The host behavior below is proposed. The [experiment’s wire format](prototypes/native-dm/INTEROP.md) and browser snapshot are provisional.
 
 ## A conversation across two hosts
 
@@ -42,7 +42,7 @@ The service needs enough information to route, limit and expire submissions. Eve
 
 Do not publish encrypted messages, contact lists, device secrets, block lists or backups in a community, on IPFS or on a public pubsub topic. Keep the public discovery record minimal. Require explicit selection and preview before sharing any message with a provider for abuse handling. That report has a different audience from the conversation.
 
-Use a maintained, reviewed encryption implementation with support for asynchronous delivery and device changes. [MLS architecture](https://datatracker.ietf.org/doc/html/rfc9750/) is a starting point for evaluating which responsibilities stay with the application. An audit of a library does not cover our authorization, storage or recovery flows.
+Continue with OpenMLS for the two-host test and revisit it if mobile integration, storage or review uncovers a blocker. [MLS architecture](https://datatracker.ietf.org/doc/html/rfc9750/) is a starting point for evaluating which responsibilities stay with the application. An audit of a library does not cover our authorization, storage or recovery flows.
 
 ## Reliability and exit
 

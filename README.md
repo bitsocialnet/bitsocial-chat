@@ -2,7 +2,7 @@
 
 **Build native, end-to-end encrypted direct messages for Bitsocial, starting with Seedit web.** A person you meet in a Seedit thread should be able to reply from the Bitsocial flagship app. You should both keep the conversation if either of you changes apps or moves to a different mailbox provider.
 
-**Status · 28 December 2026** — Direction agreed. Native implementation has not started. The only runnable experiment here is a [historical XMTP prototype](prototypes/xmtp-recipient-backend/).
+**29 December 2026 · [M0 passed](prototypes/native-dm/RESULTS.md).** Fresh Seedit accounts authorized dedicated messaging keys, exchanged encrypted text and kept their history through browser restarts. The same Rust core exchanged messages with the browser on an iPhone simulator and an Android emulator. [Run the local prototype](prototypes/native-dm/). No messaging feature is enabled in Seedit. [M1](PLAN.md#m1-offline-delivery) will test offline delivery between two independent hosts.
 
 ## What we are building
 
@@ -11,7 +11,7 @@
 - **Delivery while offline.** The recipient's chosen mailbox holds encrypted messages for a limited time. The app catches up when it reconnects and shows new messages promptly while open.
 - **Choice of host.** Forge is the intended default. A competing provider or a self-hosted mailbox must also work. Neither participant should have to join the other's service to exchange messages.
 
-Native means that Bitsocial defines how apps find an inbox, contact it, authorize devices and move between hosts. We will reuse a maintained encryption implementation. The plan skips an interim XMTP or Matrix integration.
+Native means that Bitsocial defines how apps find an inbox, contact it, authorize devices and move between hosts. The prototype uses OpenMLS. The plan skips an interim XMTP or Matrix integration.
 
 ## What comes first
 
@@ -26,12 +26,13 @@ Public live chat, groups, shared moderator inboxes, attachments, presence, typin
 
 | Document | What to use it for |
 |---|---|
+| [Native prototype](prototypes/native-dm/) | Run the checks and review the [results](prototypes/native-dm/RESULTS.md), [threat model](prototypes/native-dm/THREATS.md) and [draft interoperability rules](prototypes/native-dm/INTEROP.md). |
 | [Implementation plan and milestones](PLAN.md) | Start here for the next task, delivery estimates and tests for each milestone. |
 | [Decision of 28 December 2026](decisions/2026-12-28-native-dms.md) | Why native DMs come first, why Seedit, and why we are starting without a dedicated hire. |
 | [How delivery could work](how-it-could-work.md) | Proposed responsibilities, message flow, privacy limits and provider changes. |
 | [Open questions](open-questions.md) | Choices that still need experiments or a specification. |
 | [Bitsocial integration research](research/pkc-js-surface.md) | What profiles, account sync, Seedit and pkc-js can already do. |
-| [Existing networks](research/existing-networks.md) | XMTP, Matrix, Nostr and other approaches we considered. |
+| [Existing networks](research/existing-networks.md) | XMTP, Matrix, Nostr and other approaches we considered, including the [historical XMTP prototype](prototypes/xmtp-recipient-backend/). |
 
 Contributions that would help now include evidence on browser and mobile encryption libraries, offline delivery failures, recovery and abuse prevention. Please identify the platform, versions and test conditions and use disposable accounts.
 

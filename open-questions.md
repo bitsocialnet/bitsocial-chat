@@ -2,12 +2,14 @@
 
 The [decision](decisions/2026-12-28-native-dms.md) settles the direction, first client and staffing. The questions below are ordered by the [milestone](PLAN.md) that needs an answer. Record the evidence and resolution alongside that milestone. Put interoperable rules in a BSIP once they are ready for review.
 
-## M0 · Identity and encryption
+## After M0 · Identity and encryption
 
-- **Discovery.** Where can the owner publish an independently verifiable mailbox record under a delegated profile? What proves freshness to a returning client and to one with no previous state? Can an author without a profile opt in? Test a malicious delegate, conflicting records, a repointed name and an offline host.
-- **Messaging keys.** Which established library can handle an offline first message, persistent sessions and later device membership across web and React Native? Test OpenMLS first. Check audit coverage, packaging, restart behavior and how it handles two devices sending at once. Measure browser cost and test a mobile build before choosing.
-- **Account authority.** What can a new app do with the author key alone? How can the owner authorize or refuse a new installation? Define what happens when the author key itself is compromised. Test existing, imported, wallet-less and legacy accounts. A wallet change must leave chat identity intact.
-- **Compatibility.** Which records and operations need a BSIP? What can two independently written clients verify from fixtures? Identify any actual pkc-js blocker before proposing new APIs.
+[The local exchange passed](prototypes/native-dm/RESULTS.md). Continue with OpenMLS for M1. Fresh and imported Seedit accounts authorized dedicated keys. Local history survived restarts, and a valid second device could not silently take over an existing session.
+
+- **Discovery.** Where can an owner publish a record under a delegated profile or without a profile? How do we detect a withheld revocation on first contact? Test a repointed name, a dishonest delegate, conflicting routes and an offline host. Define one-time KeyPackage reservation under contention.
+- **Messaging keys.** Which maintained bridge and durable provider can support React Native, concurrent devices and rollback protection? Measure low-end phones and test membership changes, app suspension and store upgrades. Keep the browser dependency off the feed startup path.
+- **Account authority.** How can the owner authorize or refuse a new installation after restoration? What happens on account-key compromise? Test wallet-less and legacy accounts and confirm that changing wallets leaves the inbox intact.
+- **Compatibility.** Turn the [draft rules](prototypes/native-dm/INTEROP.md) into independently verifiable fixtures. Confirm what discovery needs from pkc-js before proposing an API. Both M0 endpoints use the same Rust implementation.
 
 ## M1 · Delivery and abuse
 

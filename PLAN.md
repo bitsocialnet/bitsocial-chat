@@ -1,16 +1,16 @@
 # Native DM implementation plan
 
-**28 December 2026 · Planning only.** [Decision](decisions/2026-12-28-native-dms.md) · [Proposed design](how-it-could-work.md) · [Unresolved choices](open-questions.md)
+**29 December 2026 · M0 passed locally.** [Decision](decisions/2026-12-28-native-dms.md) · [Proposed design](how-it-could-work.md) · [Unresolved choices](open-questions.md)
 
-**First task when implementation starts.** Use two disposable Seedit identities to test an encrypted first message in separate browser sessions. Start with a library evaluation and a threat model. The November XMTP demo does not count toward any native milestone.
+**Next task · [M1](#m1-offline-delivery).** Keep the [verified encryption core](prototypes/native-dm/) and replace the disposable test pipe with two bounded mailbox services. First prove that Alice can submit a request to an offline Bob on another host without joining it. Require a verified, current route and a one-time key package.
 
 ## Roadmap
 
-The working assumption is one maintainer using AI assistance alongside other Bitsocial work. Estimates are **cumulative from kickoff**. The target dates assume a January 2027 start. Adjust them at the six-week checkpoint using actual results.
+The working assumption is one maintainer using AI assistance alongside other Bitsocial work. Estimates are **cumulative from kickoff**. The original targets assumed a January 2027 start. M0 ran on 29 December 2026. Revisit the remaining estimates at the six-week checkpoint using actual delivery results.
 
 | Milestone | Main priority | Alongside other work | Working target |
 |---|---:|---:|---|
-| [M0 · Encrypted exchange](#m0-encrypted-exchange) | 3–7 days | 1–2 weeks | January 2027 |
+| [M0 · Encrypted exchange](#m0-encrypted-exchange) | 3–7 days | 1–2 weeks | Passed 29 Dec 2026 |
 | [M1 · Offline delivery](#m1-offline-delivery) | 2–3 weeks | 4–6 weeks | January–February |
 | [M2 · Seedit web alpha](#m2-seedit-web-alpha) | 4–6 weeks | 2–3 months | March |
 | [M3 · Devices and migration](#m3-devices-and-migration) | 2–3 months | 4–6 months | June |
@@ -27,13 +27,15 @@ For each milestone, record the client and host revisions, platforms, test condit
 
 **Question.** Can we use the same maintained encryption implementation from Seedit and the planned mobile clients without a second user account?
 
-- [ ] Trace Seedit sign-in, local accounts, profile verification, account switching and both inbox views. Start from the [integration notes](research/pkc-js-surface.md). Capture baseline feed load and bundle size before adding chat.
-- [ ] Write the threat model. Cover a dishonest profile delegate, a curious or unavailable mailbox, an abusive sender, a stolen device, an untrusted app and exposed account keys. State what metadata each party sees and what cannot be recovered.
-- [ ] Evaluate [OpenMLS](https://github.com/openmls/openmls) first. Check maintenance, audit scope, license, browser storage, mobile bindings, cold start and download cost. Prove a working path on web and test a minimal mobile build early. Compare another maintained implementation if a requirement fails. Do not design new cryptography.
-- [ ] Draft the interoperability rules for a future BSIP before relying on new wire formats. Cover owner authorization, versioning, discovery, expiry, consent, delivery, device changes and migration. Identify any missing pkc-js capability with a minimal example.
-- [ ] In two isolated browser sessions, create dedicated messaging keys and verify their authorization against the two authors. Exchange synthetic text through a disposable transport. Reload, resume and reply.
+- [x] Trace Seedit sign-in, local accounts, profile verification, account switching and both inbox views. Start from the [integration notes](research/pkc-js-surface.md). Capture baseline feed load and bundle size before adding chat.
+- [x] Write the [threat model](prototypes/native-dm/THREATS.md). Cover a dishonest profile delegate, a curious or unavailable mailbox, an abusive sender, a stolen device, an untrusted app and exposed account keys. State what metadata each party sees and what cannot be recovered.
+- [x] Evaluate [OpenMLS](https://github.com/openmls/openmls) first. Check maintenance, audit scope, license, browser storage, mobile bindings, cold start and download cost. Prove a working path on web and test a minimal mobile build early. Compare another maintained implementation if a requirement fails. Do not design new cryptography.
+- [x] Draft the [interoperability rules](prototypes/native-dm/INTEROP.md) for a future BSIP before relying on new wire formats. Cover owner authorization, versioning, discovery, expiry, consent, delivery, device changes and migration. Identify any missing pkc-js capability with a minimal example.
+- [x] In two isolated browser sessions, create dedicated messaging keys and verify their authorization against the two authors. Exchange synthetic text through a disposable transport. Reload, resume and reply.
 
 **Pass when** both people can read the exchange after restart, the transport cannot read the text, and swapped authorizations, altered messages and stale key records are rejected. Record which mobile assumptions remain untested. Stop and reassess the library if it requires a custom cryptographic construction.
+
+**[Local result and reproduction](prototypes/native-dm/RESULTS.md) · 29 December 2026.** The same Seedit identities exchanged an MLS first message and a reply across two complete browser restarts. A third author could not decrypt it. Tampering, grant substitution, expiry, sequence rollback and replay failed closed. The Rust peer exchanged packets with the browser on the iOS simulator and Android emulator. Keep OpenMLS for M1, loaded on demand. No shipping app, mailbox host, React Native bridge or physical phone was involved. A compromised client, first-contact freshness and secure recovery remain open.
 
 ## M1 Offline delivery
 
